@@ -281,8 +281,8 @@
           <div>
             <div class="label">Hız</div>
             <div class="slider-row">
-              <input id="speed" type="range" min="30" max="100" value="70" />
-              <div class="value" id="speedVal">70%</div>
+              <input id="speed" type="range" min="30" max="100" value="100" />
+              <div class="value" id="speedVal">100%</div>
             </div>
           </div>
 
@@ -301,9 +301,10 @@
             </div>
           </div>
 
-          <div class="buttons" style="grid-template-columns: 1fr 1fr;">
+          <div class="buttons" style="grid-template-columns: 1fr 1fr 1fr;">
             <button class="danger" onclick="sendOff()">Acil durdur</button>
             <button class="secondary" onclick="sendStatus()">Durum iste</button>
+            <button class="secondary" onclick="sendHistory()">Geçmişi yenile</button>
           </div>
         </div>
       </section>
@@ -338,10 +339,10 @@
     const CMD_TOPIC = 'pico-bitki-161/pompa/cmd';
     const STATUS_TOPIC = 'pico-bitki-161/pompa/status';
     const LOG_TOPIC = 'pico-bitki-161/pompa/log';
+    const HISTORY_TOPIC = 'pico-bitki-161/pompa/history';
 
     let client = null;
     let connected = false;
-    let lastWater = null;
     let picoTimer = null;
 
     const el = (id) => document.getElementById(id);
@@ -396,12 +397,34 @@
       }, 45000);
     }
 
-    function addHistory(seconds, speedPercent, status) {
-      const row = document.createElement('tr');
-      row.innerHTML = '<td>' + nowDateTime() + '</td><td>' + seconds + ' sn</td><td>' + speedPercent + '%</td><td>' + status + '</td>';
+    function renderHistory(items) {
       const body = el('history');
-      body.prepend(row);
-      while (body.children.length > 10) body.removeChild(body.lastChild);
+      body.innerHTML = '';
+
+      if (!Array.isArray(items) || items.length === 0) {
+        const row = document.createElement('tr');
+        row.innerHTML = '<td colspan="4">Kayıt yok</td>';
+        body.appendChild(row);
+        return;
+      }
+
+      items.slice().reverse().forEach((item) => {
+        const row = document.createElement('tr');
+        const duration = item.duration !== undefined ? item.duration + ' sn' : '-';
+        const speedText = item.speed !== undefined ? item.speed + '%' : '-';
+        row.innerHTML = '<td>' + (item.time || '-') + '</td><td>' + duration + '</td><td>' + speedText + '</td><td>' + (item.status || '-') + '</td>';
+        body.appendChild(row);
+      });
+    }
+
+    function handleHistory(msg) {
+      try {
+        const items = JSON.parse(msg);
+        renderHistory(items);
+        addConsole('[HISTORY] Son ' + items.length + ' kayıt alındı', 'status');
+      } catch (err) {
+        addConsole('[HISTORY] Geçmiş okunamadı: ' + err.message, 'error');
+      }
     }
 
     function handleStatus(msg) {
@@ -420,10 +443,6 @@
 
       if (msg === 'WATER_DONE') {
         el('pumpState').textContent = 'Kapalı';
-        if (lastWater) {
-          addHistory(lastWater.seconds, lastWater.speed, 'Başarılı');
-          lastWater = null;
-        }
         return;
       }
 
@@ -471,7 +490,9 @@
         addConsole('MQTT bağlandı', 'status');
         client.subscribe(STATUS_TOPIC);
         client.subscribe(LOG_TOPIC);
+        client.subscribe(HISTORY_TOPIC);
         publish(CMD_TOPIC, 'STATUS');
+        publish(CMD_TOPIC, 'HISTORY');
       });
 
       client.on('reconnect', () => addConsole('MQTT yeniden bağlanıyor...', 'status'));
@@ -488,6 +509,7 @@
       client.on('message', (topic, payload) => {
         const msg = payload.toString();
         if (topic === STATUS_TOPIC) handleStatus(msg);
+        else if (topic === HISTORY_TOPIC) handleHistory(msg);
         else if (topic === LOG_TOPIC) {
           markPicoOnline();
           addConsole('[PICO] ' + msg, msg.toLowerCase().includes('hata') ? 'error' : 'line');
@@ -514,7 +536,6 @@
       seconds = Math.max(1, Math.min(60, parseInt(seconds, 10)));
       spd = Math.max(30, Math.min(100, spd));
       const cmd = 'WATER:' + seconds + ':' + spd;
-      lastWater = { seconds, speed: spd };
       addConsole('Komut gönderildi: ' + cmd, 'command');
       publish(CMD_TOPIC, cmd);
     }
@@ -525,10 +546,8 @@
 
     function sendOff() {
       addConsole('Komut gönderildi: OFF', 'command');
-      lastWater = null;
       el('pumpState').textContent = 'Durduruluyor...';
       publish(CMD_TOPIC, 'OFF');
-      addHistory('-', '-', 'Durduruldu');
     }
 
     function sendStatus() {
@@ -536,9 +555,15 @@
       publish(CMD_TOPIC, 'STATUS');
     }
 
+    function sendHistory() {
+      addConsole('Komut gönderildi: HISTORY', 'command');
+      publish(CMD_TOPIC, 'HISTORY');
+    }
+
     el('connectBtn').addEventListener('click', connectMqtt);
     el('disconnectBtn').addEventListener('click', disconnectMqtt);
 
+    renderHistory([]);
     addConsole('Özel broker için şifreni girip MQTT’ye bağlan butonuna bas.', 'status');
   </script>
 </body>
