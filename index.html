@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Pico W Pompa Kontrol Paneli</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
@@ -149,14 +149,14 @@
 
     input[type="range"] { width: 100%; }
 
-    input[type="number"], input[type="text"] {
+    input[type="number"], input[type="text"], input[type="password"] {
       width: 100%;
       border: 1px solid var(--line);
       background: #0b1220;
       color: var(--text);
       border-radius: 12px;
       padding: 12px;
-      font-size: 15px;
+      font-size: 16px;
     }
 
     .custom-row {
@@ -197,6 +197,31 @@
 
     th { color: var(--muted); font-weight: 700; }
 
+    .schedule-form {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr;
+      gap: 10px;
+      align-items: end;
+      margin-bottom: 14px;
+    }
+
+    .small-note {
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 8px;
+    }
+
+    input[type="date"], input[type="time"] {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: #0b1220;
+      color: var(--text);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 16px;
+    }
+
+
     .full { grid-column: 1 / -1; }
 
     .top-actions {
@@ -213,6 +238,7 @@
       .buttons { grid-template-columns: repeat(2, 1fr); }
       .custom-row { grid-template-columns: 1fr; }
       .top-actions { justify-content: flex-start; }
+      .schedule-form { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -221,7 +247,7 @@
     <header>
       <div>
         <h1>Pico W Pompa Kontrol Paneli</h1>
-        <div class="sub">MQTT üzerinden Pico W pompa kontrolü ve canlı konsol</div>
+        <div class="sub">MQTT üzerinden Pico W pompa kontrolü, planlı sulama ve canlı konsol</div>
       </div>
       <div class="top-actions">
         <button class="secondary" id="connectBtn">MQTT'ye bağlan</button>
@@ -279,7 +305,7 @@
         <h2>Kontrol</h2>
         <div class="controls">
           <div>
-            <div class="label">Hız</div>
+            <div class="label">Hız (başlatma darbesi aktif, düşük hız denemesi yapılabilir)</div>
             <div class="slider-row">
               <input id="speed" type="range" min="30" max="100" value="100" />
               <div class="value" id="speedVal">100%</div>
@@ -317,6 +343,57 @@
         </div>
       </section>
 
+
+      <section class="card full">
+        <h2>Planlı / Otomatik Sulama</h2>
+        <div class="schedule-form">
+          <div>
+            <div class="label">Tarih</div>
+            <input id="scheduleDate" type="date" />
+          </div>
+          <div>
+            <div class="label">Saat</div>
+            <input id="scheduleTime" type="time" />
+          </div>
+          <div>
+            <div class="label">Süre, sn</div>
+            <input id="scheduleDuration" type="number" min="1" max="60" value="5" />
+          </div>
+          <div>
+            <div class="label">Hız, %</div>
+            <input id="scheduleSpeed" type="number" min="30" max="100" value="100" />
+          </div>
+          <div>
+            <div class="label">Tekrar, gün sayısı</div>
+            <input id="scheduleRepeat" type="number" min="1" max="365" value="1" />
+          </div>
+          <div>
+            <button onclick="addSchedule()">Planlı sulama ekle</button>
+          </div>
+          <div>
+            <button class="secondary" onclick="refreshSchedules()">Planları yenile</button>
+          </div>
+          <div>
+            <button class="danger" onclick="clearSchedules()">Tüm planları sil</button>
+          </div>
+        </div>
+        <div class="small-note">Tekrar 1 ise tek sefer çalışır. Tekrar 10 ise seçilen tarihten başlayarak her gün aynı saatte toplam 10 kez çalışır. Planlar Pico içinde saklanır; site kapansa da kaybolmaz.</div>
+        <div style="margin-top: 14px; overflow-x: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Planlanan Tarih / Saat</th>
+                <th>Süre</th>
+                <th>Hız</th>
+                <th>Kalan Tekrar</th>
+                <th>İşlem</th>
+              </tr>
+            </thead>
+            <tbody id="schedules"></tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="card full">
         <h2>Son 10 Sulama</h2>
         <table>
@@ -340,6 +417,7 @@
     const STATUS_TOPIC = 'pico-bitki-161/pompa/status';
     const LOG_TOPIC = 'pico-bitki-161/pompa/log';
     const HISTORY_TOPIC = 'pico-bitki-161/pompa/history';
+    const SCHEDULE_TOPIC = 'pico-bitki-161/pompa/schedules';
 
     let client = null;
     let connected = false;
@@ -427,6 +505,46 @@
       }
     }
 
+
+    function renderSchedules(items) {
+      const body = el('schedules');
+      body.innerHTML = '';
+
+      if (!Array.isArray(items) || items.length === 0) {
+        const row = document.createElement('tr');
+        row.innerHTML = '<td colspan="5">Planlı sulama yok</td>';
+        body.appendChild(row);
+        return;
+      }
+
+      items.forEach((item) => {
+        const row = document.createElement('tr');
+        const duration = item.duration !== undefined ? item.duration + ' sn' : '-';
+        const speedText = item.speed !== undefined ? item.speed + '%' : '-';
+        const repeatText = item.repeat_left !== undefined ? item.repeat_left + ' / ' + (item.repeat_total || item.repeat_left) : '-';
+        const btn = document.createElement('button');
+        btn.className = 'danger';
+        btn.textContent = 'Sil';
+        btn.onclick = () => deleteSchedule(item.id);
+
+        row.innerHTML = '<td>' + (item.time || '-') + '</td><td>' + duration + '</td><td>' + speedText + '</td><td>' + repeatText + '</td>';
+        const td = document.createElement('td');
+        td.appendChild(btn);
+        row.appendChild(td);
+        body.appendChild(row);
+      });
+    }
+
+    function handleSchedules(msg) {
+      try {
+        const items = JSON.parse(msg);
+        renderSchedules(items);
+        addConsole('[PLAN] ' + items.length + ' plan alındı', 'status');
+      } catch (err) {
+        addConsole('[PLAN] Planlar okunamadı: ' + err.message, 'error');
+      }
+    }
+
     function handleStatus(msg) {
       markPicoOnline();
       addConsole('[STATUS] ' + msg, msg.startsWith('ERROR') ? 'error' : 'status');
@@ -491,8 +609,10 @@
         client.subscribe(STATUS_TOPIC);
         client.subscribe(LOG_TOPIC);
         client.subscribe(HISTORY_TOPIC);
+        client.subscribe(SCHEDULE_TOPIC);
         publish(CMD_TOPIC, 'STATUS');
         publish(CMD_TOPIC, 'HISTORY');
+        publish(CMD_TOPIC, 'SCHEDULE_LIST');
       });
 
       client.on('reconnect', () => addConsole('MQTT yeniden bağlanıyor...', 'status'));
@@ -510,6 +630,7 @@
         const msg = payload.toString();
         if (topic === STATUS_TOPIC) handleStatus(msg);
         else if (topic === HISTORY_TOPIC) handleHistory(msg);
+        else if (topic === SCHEDULE_TOPIC) handleSchedules(msg);
         else if (topic === LOG_TOPIC) {
           markPicoOnline();
           addConsole('[PICO] ' + msg, msg.toLowerCase().includes('hata') ? 'error' : 'line');
@@ -560,11 +681,74 @@
       publish(CMD_TOPIC, 'HISTORY');
     }
 
+
+    function addSchedule() {
+      const date = el('scheduleDate').value;
+      const timeValue = el('scheduleTime').value;
+      const duration = Math.max(1, Math.min(60, parseInt(el('scheduleDuration').value, 10) || 5));
+      const scheduleSpeed = Math.max(30, Math.min(100, parseInt(el('scheduleSpeed').value, 10) || 100));
+      const repeat = Math.max(1, Math.min(365, parseInt(el('scheduleRepeat').value, 10) || 1));
+
+      if (!date || !timeValue) {
+        addConsole('Plan eklenemedi: tarih ve saat seçmelisin', 'error');
+        return;
+      }
+
+      const dt = new Date(date + 'T' + timeValue + ':00');
+      const epoch = Math.floor(dt.getTime() / 1000);
+
+      if (!Number.isFinite(epoch) || epoch <= Math.floor(Date.now() / 1000)) {
+        addConsole('Plan eklenemedi: gelecek bir tarih/saat seçmelisin', 'error');
+        return;
+      }
+
+      const payload = JSON.stringify({
+        epoch: epoch,
+        duration: duration,
+        speed: scheduleSpeed,
+        repeat: repeat
+      });
+
+      const cmd = 'SCHEDULE_ADD:' + payload;
+      addConsole('Plan ekleme komutu gönderildi: ' + date + ' ' + timeValue + ' / ' + duration + ' sn / ' + scheduleSpeed + '% / ' + repeat + ' gün', 'command');
+      publish(CMD_TOPIC, cmd);
+    }
+
+    function refreshSchedules() {
+      addConsole('Komut gönderildi: SCHEDULE_LIST', 'command');
+      publish(CMD_TOPIC, 'SCHEDULE_LIST');
+    }
+
+    function deleteSchedule(id) {
+      if (!id) return;
+      addConsole('Plan silme komutu gönderildi: ' + id, 'command');
+      publish(CMD_TOPIC, 'SCHEDULE_DELETE:' + id);
+    }
+
+    function clearSchedules() {
+      if (!confirm('Tüm planlı sulamalar silinsin mi?')) return;
+      addConsole('Komut gönderildi: SCHEDULE_CLEAR', 'command');
+      publish(CMD_TOPIC, 'SCHEDULE_CLEAR');
+    }
+
+    function setDefaultScheduleTime() {
+      const d = new Date(Date.now() + 5 * 60 * 1000);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      el('scheduleDate').value = yyyy + '-' + mm + '-' + dd;
+      el('scheduleTime').value = hh + ':' + mi;
+    }
+
     el('connectBtn').addEventListener('click', connectMqtt);
     el('disconnectBtn').addEventListener('click', disconnectMqtt);
 
     renderHistory([]);
-    addConsole('Özel broker için şifreni girip MQTT’ye bağlan butonuna bas.', 'status');
+    renderSchedules([]);
+    setDefaultScheduleTime();
+    addConsole('Özel broker için şifreni girip MQTT’ye bağlan butonuna bas. Planlı sulama kayıtları Pico içinde saklanır.', 'status');
   </script>
 </body>
 </html>
