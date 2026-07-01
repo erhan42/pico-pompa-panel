@@ -1,754 +1,847 @@
 <!doctype html>
 <html lang="tr">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Pico W Pompa Kontrol Paneli</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>Pico Pompa Kontrol Paneli</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #111827;
-      --muted: #94a3b8;
-      --text: #e5e7eb;
-      --line: #243044;
-      --accent: #22c55e;
-      --danger: #ef4444;
-      --warn: #f59e0b;
-      --btn: #2563eb;
-      --btn-hover: #1d4ed8;
+      --bg: #07111f;
+      --panel: #101b2d;
+      --panel2: #0c1626;
+      --border: #23324a;
+      --text: #e7edf6;
+      --muted: #95a3b8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --blue: #38bdf8;
+      --yellow: #facc15;
+      --purple: #c084fc;
+      --orange: #fb923c;
+      --shadow: 0 16px 40px rgba(0,0,0,.35);
+      --radius: 18px;
     }
 
     * { box-sizing: border-box; }
-
+    html { -webkit-text-size-adjust: 100%; }
     body {
       margin: 0;
-      font-family: Arial, Helvetica, sans-serif;
-      background: radial-gradient(circle at top, #1e293b 0, var(--bg) 48%);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #13233d 0, var(--bg) 42%, #030712 100%);
       color: var(--text);
       min-height: 100vh;
-      padding: 24px;
+      padding: 14px;
     }
 
-    .wrap {
-      max-width: 1100px;
-      margin: 0 auto;
+    .app {
+      width: min(1120px, 100%);
+      margin: 0 auto 40px;
     }
 
-    header {
+    .topbar {
       display: flex;
+      align-items: center;
       justify-content: space-between;
-      align-items: flex-start;
-      gap: 16px;
-      margin-bottom: 18px;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
     }
 
     h1 {
-      margin: 0 0 6px;
-      font-size: 28px;
+      margin: 0;
+      font-size: clamp(22px, 4.5vw, 34px);
+      line-height: 1.1;
+      letter-spacing: -.03em;
     }
 
     .sub {
       color: var(--muted);
+      margin-top: 5px;
       font-size: 14px;
     }
 
-    .grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-    }
-
-    .card {
-      background: rgba(17, 24, 39, 0.92);
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      padding: 18px;
-      box-shadow: 0 18px 50px rgba(0,0,0,.24);
-    }
-
-    .card h2 {
-      margin: 0 0 14px;
-      font-size: 18px;
-    }
-
-    .status-row {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-    }
-
-    .pill {
-      border: 1px solid var(--line);
-      background: #0b1220;
-      border-radius: 12px;
-      padding: 12px;
-    }
-
-    .label {
-      color: var(--muted);
-      font-size: 12px;
-      margin-bottom: 6px;
-    }
-
-    .value {
-      font-size: 18px;
-      font-weight: 700;
-    }
-
-    .dot {
-      display: inline-block;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--danger);
-      margin-right: 8px;
-    }
-
-    .dot.ok { background: var(--accent); }
-    .dot.warn { background: var(--warn); }
-
-    .buttons {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
-      margin-top: 14px;
-    }
-
-    button {
-      border: 0;
-      border-radius: 12px;
-      padding: 12px 14px;
-      color: white;
-      background: var(--btn);
-      cursor: pointer;
-      font-weight: 700;
-      font-size: 14px;
-    }
-
-    button:hover { background: var(--btn-hover); }
-    button:disabled { opacity: .45; cursor: not-allowed; }
-
-    .danger { background: var(--danger); }
-    .danger:hover { background: #dc2626; }
-
-    .secondary { background: #334155; }
-    .secondary:hover { background: #475569; }
-
-    .controls {
-      display: grid;
-      gap: 14px;
-    }
-
-    .slider-row {
-      display: grid;
-      grid-template-columns: 1fr 70px;
-      align-items: center;
-      gap: 12px;
-    }
-
-    input[type="range"] { width: 100%; }
-
-    input[type="number"], input[type="text"], input[type="password"] {
-      width: 100%;
-      border: 1px solid var(--line);
-      background: #0b1220;
-      color: var(--text);
-      border-radius: 12px;
-      padding: 12px;
-      font-size: 16px;
-    }
-
-    .custom-row {
-      display: grid;
-      grid-template-columns: 1fr 150px;
-      gap: 10px;
-    }
-
-    .console {
-      height: 310px;
-      overflow: auto;
-      background: #020617;
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 12px;
-      font-family: Consolas, Monaco, monospace;
-      font-size: 13px;
-      line-height: 1.55;
-      white-space: pre-wrap;
-    }
-
-    .log-line { color: #d1d5db; }
-    .log-status { color: #93c5fd; }
-    .log-error { color: #fca5a5; }
-    .log-command { color: #86efac; }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 14px;
-    }
-
-    th, td {
-      border-bottom: 1px solid var(--line);
-      padding: 10px 8px;
-      text-align: left;
-    }
-
-    th { color: var(--muted); font-weight: 700; }
-
-    .schedule-form {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr 1fr;
-      gap: 10px;
-      align-items: end;
-      margin-bottom: 14px;
-    }
-
-    .small-note {
-      color: var(--muted);
-      font-size: 13px;
-      margin-top: 8px;
-    }
-
-    input[type="date"], input[type="time"] {
-      width: 100%;
-      border: 1px solid var(--line);
-      background: #0b1220;
-      color: var(--text);
-      border-radius: 12px;
-      padding: 12px;
-      font-size: 16px;
-    }
-
-
-    .full { grid-column: 1 / -1; }
-
-    .top-actions {
+    .pillbar {
       display: flex;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
       justify-content: flex-end;
     }
 
-    @media (max-width: 820px) {
-      body { padding: 14px; }
-      header { flex-direction: column; }
+    .pill {
+      border: 1px solid var(--border);
+      background: rgba(15,23,42,.8);
+      border-radius: 999px;
+      padding: 8px 11px;
+      font-size: 13px;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #64748b;
+      display: inline-block;
+    }
+    .dot.ok { background: var(--green); box-shadow: 0 0 12px rgba(34,197,94,.7); }
+    .dot.bad { background: var(--red); box-shadow: 0 0 12px rgba(239,68,68,.7); }
+    .dot.warn { background: var(--yellow); box-shadow: 0 0 12px rgba(250,204,21,.7); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.05fr .95fr;
+      gap: 14px;
+    }
+
+    .card {
+      background: linear-gradient(180deg, rgba(16,27,45,.96), rgba(8,15,28,.96));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 14px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      letter-spacing: -.01em;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .row4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    label {
+      color: #cbd5e1;
+      font-size: 13px;
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    input, select, button, textarea {
+      font: inherit;
+      font-size: 16px;
+      color: var(--text);
+    }
+
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid #334155;
+      background: #020817;
+      border-radius: 12px;
+      padding: 11px 12px;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56,189,248,.15);
+    }
+
+    button {
+      border: 0;
+      border-radius: 13px;
+      padding: 12px 13px;
+      cursor: pointer;
+      font-weight: 700;
+      background: #1e293b;
+      color: var(--text);
+      transition: transform .05s ease, filter .15s ease;
+      min-height: 46px;
+    }
+    button:active { transform: scale(.99); }
+    button:hover { filter: brightness(1.1); }
+    button.primary { background: linear-gradient(135deg, #22c55e, #14b8a6); color: #022c22; }
+    button.blue { background: linear-gradient(135deg, #38bdf8, #2563eb); color: #06132e; }
+    button.red { background: linear-gradient(135deg, #fb7185, #ef4444); color: #3b0505; }
+    button.yellow { background: linear-gradient(135deg, #facc15, #fb923c); color: #311800; }
+    button.ghost { background: transparent; border: 1px solid #334155; color: #cbd5e1; }
+    button.full { width: 100%; }
+
+    .quickButtons {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0,1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .muted { color: var(--muted); font-size: 13px; line-height: 1.45; }
+    .space { height: 10px; }
+
+    .rangeBox {
+      background: rgba(2,8,23,.55);
+      border: 1px solid #1e293b;
+      border-radius: 15px;
+      padding: 12px;
+    }
+
+    .rangeHead {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    input[type="range"] { padding: 0; border: 0; accent-color: #22c55e; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      overflow: hidden;
+      font-size: 14px;
+    }
+
+    th, td {
+      border-bottom: 1px solid rgba(148,163,184,.18);
+      padding: 10px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th { color: #cbd5e1; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+    td { color: #e5e7eb; }
+
+    .tableWrap { overflow-x: auto; border: 1px solid #1e293b; border-radius: 14px; }
+
+    .console {
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 15px;
+      height: 310px;
+      overflow: auto;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .logline { margin: 0 0 4px; white-space: pre-wrap; word-break: break-word; }
+    .log-time { color: #64748b; }
+    .log-web { color: var(--green); }
+    .log-pico { color: #e5e7eb; }
+    .log-status { color: var(--blue); }
+    .log-history { color: #67e8f9; }
+    .log-schedule { color: var(--orange); }
+    .log-config { color: var(--purple); }
+    .log-admin { color: var(--yellow); }
+    .log-error { color: #fb7185; }
+
+    .adminBox {
+      display: none;
+      border-top: 1px solid #243244;
+      margin-top: 14px;
+      padding-top: 14px;
+    }
+
+    .sectionHidden { display: none !important; }
+
+    .notice {
+      background: rgba(250,204,21,.08);
+      border: 1px solid rgba(250,204,21,.25);
+      color: #fde68a;
+      padding: 11px;
+      border-radius: 13px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .mqttAdvanced.hiddenDetails { display: none; }
+
+    .footerActions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    @media (max-width: 860px) {
+      body { padding: 10px; }
       .grid { grid-template-columns: 1fr; }
-      .buttons { grid-template-columns: repeat(2, 1fr); }
-      .custom-row { grid-template-columns: 1fr; }
-      .top-actions { justify-content: flex-start; }
-      .schedule-form { grid-template-columns: 1fr; }
+      .row, .row4 { grid-template-columns: 1fr; }
+      .quickButtons { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .pillbar { justify-content: flex-start; width: 100%; }
+      .card { padding: 14px; border-radius: 16px; }
+      table { font-size: 13px; }
+      th, td { padding: 8px 6px; }
+      .console { height: 260px; }
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div>
-        <h1>Pico W Pompa Kontrol Paneli</h1>
-        <div class="sub">MQTT üzerinden Pico W pompa kontrolü, planlı sulama ve canlı konsol</div>
-      </div>
-      <div class="top-actions">
-        <button class="secondary" id="connectBtn">MQTT'ye bağlan</button>
-        <button class="secondary" id="disconnectBtn">Bağlantıyı kes</button>
-      </div>
-    </header>
+<div class="app">
+  <div class="topbar">
+    <div>
+      <h1>Pico Pompa Kontrol Paneli</h1>
+      <div class="sub">Mobil uyumlu MQTT kontrollü sulama paneli</div>
+    </div>
+    <div class="pillbar">
+      <div class="pill"><span id="mqttDot" class="dot bad"></span><span id="mqttState">MQTT bağlı değil</span></div>
+      <div class="pill"><span id="picoDot" class="dot bad"></span><span id="picoState">Pico bilinmiyor</span></div>
+      <div class="pill"><span id="pumpDot" class="dot"></span><span id="pumpState">Pompa kapalı</span></div>
+    </div>
+  </div>
 
-    <div class="grid">
-      <section class="card full">
+  <div class="grid">
+    <main>
+      <section class="card" id="mqttCard">
         <h2>MQTT Bağlantı Ayarları</h2>
-        <div class="custom-row" style="grid-template-columns: 2fr 100px 1fr 1fr; margin-bottom: 10px;">
-          <div>
-            <div class="label">Host</div>
-            <input id="mqttHost" type="text" value="67f8e0141ab04f4fae4a52ffd6f76c5f.s1.eu.hivemq.cloud" />
+        <div class="mqttAdvanced" id="mqttAdvanced">
+          <div class="row">
+            <div><label>Host</label><input id="mqttHost" value="67f8e0141ab04f4fae4a52ffd6f76c5f.s1.eu.hivemq.cloud"></div>
+            <div><label>Port</label><input id="mqttPort" type="number" value="8884"></div>
           </div>
-          <div>
-            <div class="label">Port</div>
-            <input id="mqttPort" type="number" value="8884" />
-          </div>
-          <div>
-            <div class="label">Username</div>
-            <input id="mqttUser" type="text" value="pico_pompa" />
-          </div>
-          <div>
-            <div class="label">Password</div>
-            <input id="mqttPass" type="password" placeholder="HiveMQ şifren" />
-          </div>
+          <div class="space"></div>
+          <div><label>Username</label><input id="mqttUser" value="pico_pompa"></div>
+          <div class="space"></div>
         </div>
-        <div class="sub">Özel HiveMQ Cloud için port 8884 ve SSL/WebSocket kullanılır. Şifre dosyaya kaydedilmez; paneli açınca girmen gerekir.</div>
-      </section>
-
-      <section class="card">
-        <h2>Durum</h2>
-        <div class="status-row">
-          <div class="pill">
-            <div class="label">MQTT</div>
-            <div class="value"><span class="dot" id="mqttDot"></span><span id="mqttState">Bağlı değil</span></div>
-          </div>
-          <div class="pill">
-            <div class="label">Pico</div>
-            <div class="value"><span class="dot" id="picoDot"></span><span id="picoState">Bilinmiyor</span></div>
-          </div>
-          <div class="pill">
-            <div class="label">Pompa</div>
-            <div class="value" id="pumpState">Bilinmiyor</div>
-          </div>
-          <div class="pill">
-            <div class="label">Son mesaj</div>
-            <div class="value" id="lastSeen">-</div>
-          </div>
+        <button class="ghost" id="toggleMqttAdvancedBtn" type="button">MQTT detaylarını göster/gizle</button>
+        <div class="space"></div>
+        <div class="row">
+          <div><label>MQTT Password</label><input id="mqttPass" type="password" autocomplete="off" placeholder="HiveMQ şifren"></div>
+          <div style="align-self:end"><button class="primary full" onclick="connectMqtt()">MQTT'ye bağlan</button></div>
         </div>
       </section>
 
       <section class="card">
         <h2>Kontrol</h2>
-        <div class="controls">
-          <div>
-            <div class="label">Hız (başlatma darbesi aktif, düşük hız denemesi yapılabilir)</div>
-            <div class="slider-row">
-              <input id="speed" type="range" min="30" max="100" value="100" />
-              <div class="value" id="speedVal">100%</div>
+        <div class="rangeBox">
+          <div class="rangeHead">
+            <div>
+              <b>Hız</b>
+              <div class="muted">Başlatma darbesi aktif. Alt sınır yönetici panelinden değişebilir.</div>
             </div>
+            <div><b id="speedLabel">%100</b></div>
           </div>
+          <input id="speedRange" type="range" min="30" max="100" value="100" oninput="updateSpeedLabel()">
+        </div>
 
-          <div class="buttons">
-            <button onclick="water(3)">3 sn</button>
-            <button onclick="water(5)">5 sn</button>
-            <button onclick="water(10)">10 sn</button>
-            <button onclick="water(20)">20 sn</button>
-          </div>
+        <div class="quickButtons" id="quickButtons"></div>
 
+        <div class="space"></div>
+        <div class="row">
           <div>
-            <div class="label">Özel süre, maksimum 60 sn</div>
-            <div class="custom-row">
-              <input id="customSeconds" type="number" min="1" max="60" value="5" />
-              <button onclick="waterCustom()">Sula</button>
-            </div>
+            <label>Özel süre, maksimum <span id="customMaxLabel">60</span> sn</label>
+            <input id="customSeconds" type="number" min="1" max="60" value="15">
           </div>
-
-          <div class="buttons" style="grid-template-columns: 1fr 1fr 1fr;">
-            <button class="danger" onclick="sendOff()">Acil durdur</button>
-            <button class="secondary" onclick="sendStatus()">Durum iste</button>
-            <button class="secondary" onclick="sendHistory()">Geçmişi yenile</button>
-          </div>
+          <div style="align-self:end"><button class="blue full" onclick="sendCustomWater()">Özel süreyle sula</button></div>
+        </div>
+        <div class="space"></div>
+        <div class="footerActions">
+          <button class="red" onclick="sendOff()">Acil durdur</button>
+          <button class="ghost" onclick="requestStatus()">Durum iste</button>
+          <button class="ghost" onclick="requestAll()">Verileri yenile</button>
         </div>
       </section>
 
-      <section class="card full">
-        <h2>Canlı Pico Konsolu</h2>
-        <div class="console" id="console"></div>
-        <div style="margin-top: 10px; display: flex; gap: 10px; justify-content: flex-end;">
-          <button class="secondary" onclick="clearConsole()">Konsolu temizle</button>
-        </div>
-      </section>
-
-
-      <section class="card full">
+      <section class="card" id="scheduleSection">
         <h2>Planlı / Otomatik Sulama</h2>
-        <div class="schedule-form">
-          <div>
-            <div class="label">Tarih</div>
-            <input id="scheduleDate" type="date" />
-          </div>
-          <div>
-            <div class="label">Saat</div>
-            <input id="scheduleTime" type="time" />
-          </div>
-          <div>
-            <div class="label">Süre, sn</div>
-            <input id="scheduleDuration" type="number" min="1" max="60" value="5" />
-          </div>
-          <div>
-            <div class="label">Hız, %</div>
-            <input id="scheduleSpeed" type="number" min="30" max="100" value="100" />
-          </div>
-          <div>
-            <div class="label">Tekrar, gün sayısı</div>
-            <input id="scheduleRepeat" type="number" min="1" max="365" value="1" />
-          </div>
-          <div>
-            <button onclick="addSchedule()">Planlı sulama ekle</button>
-          </div>
-          <div>
-            <button class="secondary" onclick="refreshSchedules()">Planları yenile</button>
-          </div>
-          <div>
-            <button class="danger" onclick="clearSchedules()">Tüm planları sil</button>
-          </div>
+        <div class="row">
+          <div><label>Tarih</label><input id="schDate" type="date"></div>
+          <div><label>Saat</label><input id="schTime" type="time"></div>
         </div>
-        <div class="small-note">Tekrar 1 ise tek sefer çalışır. Tekrar 10 ise seçilen tarihten başlayarak her gün aynı saatte toplam 10 kez çalışır. Planlar Pico içinde saklanır; site kapansa da kaybolmaz.</div>
-        <div style="margin-top: 14px; overflow-x: auto;">
+        <div class="space"></div>
+        <div class="row4">
+          <div><label>Süre sn</label><input id="schDuration" type="number" min="1" value="10"></div>
+          <div><label>Hız %</label><input id="schSpeed" type="number" min="30" max="100" value="100"></div>
+          <div><label>Tekrar</label><input id="schRepeat" type="number" min="1" max="365" value="1"></div>
+          <div style="align-self:end"><button class="primary full" onclick="addSchedule()">Plan ekle</button></div>
+        </div>
+        <p class="muted">Tekrar 1 ise tek sefer çalışır. Tekrar 10 ise seçilen tarihten başlayarak her gün aynı saatte toplam 10 kez çalışır.</p>
+        <div class="footerActions">
+          <button class="ghost" onclick="requestSchedules()">Planları yenile</button>
+          <button class="red" onclick="clearSchedules()">Tüm planları sil</button>
+        </div>
+        <div class="space"></div>
+        <div class="tableWrap">
           <table>
-            <thead>
-              <tr>
-                <th>Planlanan Tarih / Saat</th>
-                <th>Süre</th>
-                <th>Hız</th>
-                <th>Kalan Tekrar</th>
-                <th>İşlem</th>
-              </tr>
-            </thead>
-            <tbody id="schedules"></tbody>
+            <thead><tr><th>Tarih / Saat</th><th>Süre</th><th>Hız</th><th>Tekrar</th><th>İşlem</th></tr></thead>
+            <tbody id="scheduleBody"><tr><td colspan="5" class="muted">Plan yok.</td></tr></tbody>
           </table>
         </div>
       </section>
+    </main>
 
-      <section class="card full">
-        <h2>Son 10 Sulama</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Tarih / Saat</th>
-              <th>Süre</th>
-              <th>Hız</th>
-              <th>Durum</th>
-            </tr>
-          </thead>
-          <tbody id="history"></tbody>
-        </table>
+    <aside>
+      <section class="card" id="adminCard">
+        <h2>Yönetici Paneli</h2>
+        <div id="adminLoginBox">
+          <label>Yönetici şifresi</label>
+          <input id="adminPassword" type="password" autocomplete="off" placeholder="Varsayılan: admin1234">
+          <div class="space"></div>
+          <button class="yellow full" onclick="adminLogin()">Yönetici girişi</button>
+          <p class="muted">Bu panel pratik koruma sağlar. GitHub Pages statik site olduğu için tam güvenlik yerine geçmez.</p>
+        </div>
+
+        <div id="adminPanel" class="adminBox">
+          <div class="notice">Wi-Fi bilgisini yanlış kaydedersen Pico internete bağlanamayabilir. Bu durumda 15 dakika kayıtlı Wi-Fi’yi dener, sonra yedek Wi-Fi’yi dener, olmazsa <b>Pico-Pompa-Setup</b> kurulum ağını açar.</div>
+          <div class="space"></div>
+
+          <h2>Kontrol Ayarları</h2>
+          <div class="row4">
+            <div><label>Buton 1 sn</label><input id="cfgBtn1" type="number" min="1" max="300"></div>
+            <div><label>Buton 2 sn</label><input id="cfgBtn2" type="number" min="1" max="300"></div>
+            <div><label>Buton 3 sn</label><input id="cfgBtn3" type="number" min="1" max="300"></div>
+            <div><label>Buton 4 sn</label><input id="cfgBtn4" type="number" min="1" max="300"></div>
+          </div>
+          <div class="space"></div>
+          <div class="row">
+            <div><label>Özel süre maksimum sn</label><input id="cfgCustomMax" type="number" min="1" max="300"></div>
+            <div><label>Minimum hız %</label><input id="cfgMinSpeed" type="number" min="1" max="100"></div>
+          </div>
+          <div class="space"></div>
+          <div class="row">
+            <div><label>PWM frekansı Hz</label><input id="cfgPwmFreq" type="number" min="50" max="20000"></div>
+            <div><label>Başlatma darbesi ms</label><input id="cfgBoostMs" type="number" min="0" max="3000"></div>
+          </div>
+          <div class="space"></div>
+          <div><label>Başlatma darbesi %</label><input id="cfgBoostPercent" type="number" min="0" max="100"></div>
+
+          <div class="space"></div>
+          <h2>Bölüm Görünürlüğü</h2>
+          <label><input id="cfgShowConsole" type="checkbox"> Canlı Pico Konsolu görünsün</label>
+          <label><input id="cfgShowSchedule" type="checkbox"> Planlı / Otomatik Sulama görünsün</label>
+          <label><input id="cfgShowHistory" type="checkbox"> Son 10 Sulama görünsün</label>
+          <label><input id="cfgShowMqtt" type="checkbox"> MQTT Host / Port / Username görünsün</label>
+
+          <div class="space"></div>
+          <h2>Wi-Fi Ayarları</h2>
+          <div><label>Wi-Fi adı / SSID</label><input id="cfgWifiSsid" placeholder="Yeni Wi-Fi adı"></div>
+          <div class="space"></div>
+          <div><label>Yeni Wi-Fi şifresi</label><input id="cfgWifiPass" type="password" autocomplete="off" placeholder="Boş bırakırsan mevcut şifre korunur"></div>
+
+          <div class="space"></div>
+          <h2>Yönetici Şifresi</h2>
+          <input id="cfgNewAdminPass" type="password" autocomplete="off" placeholder="Değiştirmek istemiyorsan boş bırak">
+
+          <div class="space"></div>
+          <button class="primary full" onclick="saveAdminConfig()">Ayarları Pico'ya kaydet</button>
+          <div class="space"></div>
+          <button class="red full" onclick="rebootPico()">Pico'yu yeniden başlat</button>
+        </div>
       </section>
-    </div>
+
+      <section class="card" id="consoleSection">
+        <h2>Canlı Pico Konsolu</h2>
+        <div class="console" id="console"></div>
+        <div class="space"></div>
+        <button class="ghost full" onclick="clearConsole()">Konsolu temizle</button>
+      </section>
+
+      <section class="card" id="historySection">
+        <h2>Son 10 Sulama</h2>
+        <div class="footerActions">
+          <button class="ghost" onclick="requestHistory()">Geçmişi yenile</button>
+          <button class="red" onclick="clearHistory()">Geçmişi temizle</button>
+        </div>
+        <div class="space"></div>
+        <div class="tableWrap">
+          <table>
+            <thead><tr><th>Tarih / Saat</th><th>Süre</th><th>Hız</th><th>Durum</th></tr></thead>
+            <tbody id="historyBody"><tr><td colspan="4" class="muted">Kayıt yok.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </aside>
   </div>
+</div>
 
-  <script>
-    const DEFAULT_BROKER_PATH = '/mqtt';
-    const CMD_TOPIC = 'pico-bitki-161/pompa/cmd';
-    const STATUS_TOPIC = 'pico-bitki-161/pompa/status';
-    const LOG_TOPIC = 'pico-bitki-161/pompa/log';
-    const HISTORY_TOPIC = 'pico-bitki-161/pompa/history';
-    const SCHEDULE_TOPIC = 'pico-bitki-161/pompa/schedules';
+<script>
+const CMD_TOPIC = 'pico-bitki-161/pompa/cmd';
+const STATUS_TOPIC = 'pico-bitki-161/pompa/status';
+const LOG_TOPIC = 'pico-bitki-161/pompa/log';
+const HISTORY_TOPIC = 'pico-bitki-161/pompa/history';
+const SCHEDULE_TOPIC = 'pico-bitki-161/pompa/schedules';
+const CONFIG_TOPIC = 'pico-bitki-161/pompa/config';
+const ADMIN_TOPIC = 'pico-bitki-161/pompa/admin';
 
-    let client = null;
-    let connected = false;
-    let picoTimer = null;
+let client = null;
+let adminPassword = '';
+let currentConfig = {
+  quick_buttons: [3, 5, 10, 20],
+  custom_max_seconds: 60,
+  min_speed_percent: 30,
+  max_speed_percent: 100,
+  pwm_freq: 2000,
+  start_boost_percent: 100,
+  start_boost_ms: 350,
+  show_console: true,
+  show_schedule: true,
+  show_history: true,
+  show_mqtt_details: false,
+  wifi_ssid: '',
+  wifi_password_set: false
+};
 
-    const el = (id) => document.getElementById(id);
+function el(id) { return document.getElementById(id); }
 
-    const speed = el('speed');
-    const speedVal = el('speedVal');
-    speed.addEventListener('input', () => speedVal.textContent = speed.value + '%');
+function nowText() {
+  const d = new Date();
+  return d.toLocaleTimeString('tr-TR', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+}
 
-    function nowTime() {
-      return new Date().toLocaleTimeString('tr-TR', { hour12: false });
-    }
+function addConsole(source, message, type='web') {
+  const box = el('console');
+  if (!box) return;
+  const line = document.createElement('div');
+  let cls = 'log-' + type;
+  if (/ERROR|Hata|hata|FAIL|BAD/i.test(message)) cls = 'log-error';
+  line.className = 'logline ' + cls;
+  line.innerHTML = `<span class="log-time">[${nowText()}]</span> <b>[${source}]</b> ${escapeHtml(message)}`;
+  box.appendChild(line);
+  while (box.children.length > 250) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
 
-    function nowDateTime() {
-      return new Date().toLocaleString('tr-TR', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false
-      });
-    }
+function escapeHtml(s) {
+  return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+}
 
-    function addConsole(message, type = 'line') {
-      const line = document.createElement('div');
-      line.className = 'log-' + type;
-      line.textContent = '[' + nowTime() + '] ' + message;
-      el('console').appendChild(line);
-      el('console').scrollTop = el('console').scrollHeight;
-    }
+function setDot(dotId, state) {
+  const d = el(dotId);
+  d.classList.remove('ok','bad','warn');
+  if (state) d.classList.add(state);
+}
 
-    function clearConsole() {
-      el('console').innerHTML = '';
-    }
+function applyConfig(cfg) {
+  currentConfig = Object.assign({}, currentConfig, cfg || {});
 
-    function setMqttState(isConnected) {
-      connected = isConnected;
-      el('mqttState').textContent = isConnected ? 'Bağlı' : 'Bağlı değil';
-      el('mqttDot').className = isConnected ? 'dot ok' : 'dot';
-    }
+  const minSpeed = Number(currentConfig.min_speed_percent || 30);
+  const maxSpeed = Number(currentConfig.max_speed_percent || 100);
+  el('speedRange').min = minSpeed;
+  el('speedRange').max = maxSpeed;
+  if (Number(el('speedRange').value) < minSpeed) el('speedRange').value = minSpeed;
+  if (Number(el('speedRange').value) > maxSpeed) el('speedRange').value = maxSpeed;
+  updateSpeedLabel();
 
-    function markPicoOnline() {
-      el('picoState').textContent = 'Bağlı';
-      el('picoDot').className = 'dot ok';
-      el('lastSeen').textContent = nowTime();
+  el('customSeconds').max = currentConfig.custom_max_seconds || 60;
+  el('customMaxLabel').textContent = currentConfig.custom_max_seconds || 60;
+  el('schDuration').max = currentConfig.custom_max_seconds || 60;
+  el('schSpeed').min = minSpeed;
+  el('schSpeed').max = maxSpeed;
+  if (Number(el('schSpeed').value) < minSpeed) el('schSpeed').value = minSpeed;
 
-      clearTimeout(picoTimer);
-      picoTimer = setTimeout(() => {
-        el('picoState').textContent = 'Sessiz';
-        el('picoDot').className = 'dot warn';
-      }, 45000);
-    }
+  renderQuickButtons();
+  applyVisibility();
+  fillAdminForm();
+}
 
-    function renderHistory(items) {
-      const body = el('history');
-      body.innerHTML = '';
+function applyVisibility() {
+  el('consoleSection').classList.toggle('sectionHidden', !currentConfig.show_console);
+  el('scheduleSection').classList.toggle('sectionHidden', !currentConfig.show_schedule);
+  el('historySection').classList.toggle('sectionHidden', !currentConfig.show_history);
+  el('mqttAdvanced').classList.toggle('hiddenDetails', !currentConfig.show_mqtt_details);
+}
 
-      if (!Array.isArray(items) || items.length === 0) {
-        const row = document.createElement('tr');
-        row.innerHTML = '<td colspan="4">Kayıt yok</td>';
-        body.appendChild(row);
-        return;
-      }
+function renderQuickButtons() {
+  const q = currentConfig.quick_buttons || [3,5,10,20];
+  const box = el('quickButtons');
+  box.innerHTML = '';
+  q.slice(0,4).forEach(sec => {
+    const b = document.createElement('button');
+    b.className = 'primary';
+    b.textContent = `${sec} sn sula`;
+    b.onclick = () => sendWater(Number(sec));
+    box.appendChild(b);
+  });
+}
 
-      items.slice().reverse().forEach((item) => {
-        const row = document.createElement('tr');
-        const duration = item.duration !== undefined ? item.duration + ' sn' : '-';
-        const speedText = item.speed !== undefined ? item.speed + '%' : '-';
-        row.innerHTML = '<td>' + (item.time || '-') + '</td><td>' + duration + '</td><td>' + speedText + '</td><td>' + (item.status || '-') + '</td>';
-        body.appendChild(row);
-      });
-    }
+function fillAdminForm() {
+  const q = currentConfig.quick_buttons || [3,5,10,20];
+  el('cfgBtn1').value = q[0] || 3;
+  el('cfgBtn2').value = q[1] || 5;
+  el('cfgBtn3').value = q[2] || 10;
+  el('cfgBtn4').value = q[3] || 20;
+  el('cfgCustomMax').value = currentConfig.custom_max_seconds || 60;
+  el('cfgMinSpeed').value = currentConfig.min_speed_percent || 30;
+  el('cfgPwmFreq').value = currentConfig.pwm_freq || 2000;
+  el('cfgBoostMs').value = currentConfig.start_boost_ms || 350;
+  el('cfgBoostPercent').value = currentConfig.start_boost_percent || 100;
+  el('cfgShowConsole').checked = !!currentConfig.show_console;
+  el('cfgShowSchedule').checked = !!currentConfig.show_schedule;
+  el('cfgShowHistory').checked = !!currentConfig.show_history;
+  el('cfgShowMqtt').checked = !!currentConfig.show_mqtt_details;
+  el('cfgWifiSsid').value = currentConfig.wifi_ssid || '';
+}
 
-    function handleHistory(msg) {
-      try {
-        const items = JSON.parse(msg);
-        renderHistory(items);
-        addConsole('[HISTORY] Son ' + items.length + ' kayıt alındı', 'status');
-      } catch (err) {
-        addConsole('[HISTORY] Geçmiş okunamadı: ' + err.message, 'error');
-      }
-    }
+function connectMqtt() {
+  if (client && client.connected) client.end(true);
 
+  const host = el('mqttHost').value.trim();
+  const port = Number(el('mqttPort').value || 8884);
+  const username = el('mqttUser').value.trim();
+  const password = el('mqttPass').value;
+  const clientId = 'web_panel_' + Math.random().toString(16).slice(2);
+  const url = `wss://${host}:${port}/mqtt`;
 
-    function renderSchedules(items) {
-      const body = el('schedules');
-      body.innerHTML = '';
+  addConsole('WEB', 'MQTT baglaniyor...', 'web');
+  setDot('mqttDot', 'warn');
+  el('mqttState').textContent = 'Bağlanıyor';
 
-      if (!Array.isArray(items) || items.length === 0) {
-        const row = document.createElement('tr');
-        row.innerHTML = '<td colspan="5">Planlı sulama yok</td>';
-        body.appendChild(row);
-        return;
-      }
+  client = mqtt.connect(url, {
+    clientId,
+    username,
+    password,
+    clean: true,
+    reconnectPeriod: 3000,
+    connectTimeout: 15000
+  });
 
-      items.forEach((item) => {
-        const row = document.createElement('tr');
-        const duration = item.duration !== undefined ? item.duration + ' sn' : '-';
-        const speedText = item.speed !== undefined ? item.speed + '%' : '-';
-        const repeatText = item.repeat_left !== undefined ? item.repeat_left + ' / ' + (item.repeat_total || item.repeat_left) : '-';
-        const btn = document.createElement('button');
-        btn.className = 'danger';
-        btn.textContent = 'Sil';
-        btn.onclick = () => deleteSchedule(item.id);
+  client.on('connect', () => {
+    setDot('mqttDot', 'ok');
+    el('mqttState').textContent = 'MQTT bağlı';
+    addConsole('WEB', 'MQTT baglandi', 'web');
+    [STATUS_TOPIC, LOG_TOPIC, HISTORY_TOPIC, SCHEDULE_TOPIC, CONFIG_TOPIC, ADMIN_TOPIC].forEach(t => client.subscribe(t));
+    requestAll();
+  });
 
-        row.innerHTML = '<td>' + (item.time || '-') + '</td><td>' + duration + '</td><td>' + speedText + '</td><td>' + repeatText + '</td>';
-        const td = document.createElement('td');
-        td.appendChild(btn);
-        row.appendChild(td);
-        body.appendChild(row);
-      });
-    }
+  client.on('reconnect', () => {
+    setDot('mqttDot', 'warn');
+    el('mqttState').textContent = 'Yeniden bağlanıyor';
+  });
 
-    function handleSchedules(msg) {
-      try {
-        const items = JSON.parse(msg);
-        renderSchedules(items);
-        addConsole('[PLAN] ' + items.length + ' plan alındı', 'status');
-      } catch (err) {
-        addConsole('[PLAN] Planlar okunamadı: ' + err.message, 'error');
-      }
-    }
+  client.on('close', () => {
+    setDot('mqttDot', 'bad');
+    el('mqttState').textContent = 'MQTT bağlı değil';
+  });
 
-    function handleStatus(msg) {
-      markPicoOnline();
-      addConsole('[STATUS] ' + msg, msg.startsWith('ERROR') ? 'error' : 'status');
+  client.on('error', (err) => {
+    addConsole('WEB', 'MQTT hata: ' + err.message, 'error');
+  });
 
-      if (msg === 'PICO_ONLINE') {
-        el('picoState').textContent = 'Bağlı';
-        return;
-      }
+  client.on('message', handleMessage);
+}
 
-      if (msg === 'PUMP_OFF') {
-        el('pumpState').textContent = 'Kapalı';
-        return;
-      }
+function publishCmd(msg) {
+  if (!client || !client.connected) {
+    addConsole('WEB', 'MQTT bagli degil', 'error');
+    return;
+  }
+  client.publish(CMD_TOPIC, msg);
+  addConsole('WEB', 'Komut gonderildi: ' + msg, 'web');
+}
 
-      if (msg === 'WATER_DONE') {
-        el('pumpState').textContent = 'Kapalı';
-        return;
-      }
+function handleMessage(topic, payload) {
+  const text = payload.toString();
+  if (topic === LOG_TOPIC) addConsole('PICO', text, 'pico');
+  else if (topic === STATUS_TOPIC) handleStatus(text);
+  else if (topic === HISTORY_TOPIC) handleHistory(text);
+  else if (topic === SCHEDULE_TOPIC) handleSchedules(text);
+  else if (topic === CONFIG_TOPIC) handleConfig(text);
+  else if (topic === ADMIN_TOPIC) handleAdmin(text);
+}
 
-      if (msg.startsWith('PUMP_ON:')) {
-        const parts = msg.split(':');
-        el('pumpState').textContent = 'Çalışıyor - ' + parts[1] + ' sn / ' + parts[2] + '%';
-        return;
-      }
+function handleStatus(text) {
+  addConsole('STATUS', text, 'status');
+  setDot('picoDot', 'ok');
+  el('picoState').textContent = 'Pico online';
 
-      if (msg.startsWith('PUMP_RUNNING:')) {
-        const parts = msg.split(':');
-        el('pumpState').textContent = 'Çalışıyor - ' + parts[1] + ' sn / ' + parts[2] + '%';
-      }
-    }
+  if (text.startsWith('PUMP_ON') || text.startsWith('PUMP_RUNNING')) {
+    setDot('pumpDot', 'ok');
+    el('pumpState').textContent = 'Pompa çalışıyor';
+  } else if (text === 'PUMP_OFF' || text === 'WATER_DONE') {
+    setDot('pumpDot', 'bad');
+    el('pumpState').textContent = 'Pompa kapalı';
+  }
+}
 
-    function connectMqtt() {
-      if (client && connected) return;
+function handleHistory(text) {
+  addConsole('HISTORY', 'Gecmis alindi', 'history');
+  try {
+    const data = JSON.parse(text);
+    renderHistory(data);
+  } catch (e) {
+    addConsole('HISTORY', 'Gecmis JSON okunamadi', 'error');
+  }
+}
 
-      const host = el('mqttHost').value.trim();
-      const port = parseInt(el('mqttPort').value, 10) || 8884;
-      const username = el('mqttUser').value.trim();
-      const password = el('mqttPass').value;
+function handleSchedules(text) {
+  addConsole('SCHEDULE', 'Planlar alindi', 'schedule');
+  try {
+    const data = JSON.parse(text);
+    renderSchedules(data);
+  } catch (e) {
+    addConsole('SCHEDULE', 'Plan JSON okunamadi', 'error');
+  }
+}
 
-      if (!host || !username || !password) {
-        addConsole('MQTT bağlantısı için host, username ve password gerekli', 'error');
-        return;
-      }
+function handleConfig(text) {
+  addConsole('CONFIG', 'Ayarlar alindi', 'config');
+  try {
+    const data = JSON.parse(text);
+    applyConfig(data);
+  } catch (e) {
+    addConsole('CONFIG', 'Config JSON okunamadi', 'error');
+  }
+}
 
-      const brokerUrl = 'wss://' + host + ':' + port + DEFAULT_BROKER_PATH;
-      const clientId = 'web_panel_' + Math.random().toString(16).slice(2, 10);
-      addConsole('MQTT bağlantısı başlıyor: ' + brokerUrl);
+function handleAdmin(text) {
+  addConsole('ADMIN', text, 'admin');
+  if (text === 'ADMIN_OK') {
+    el('adminPanel').style.display = 'block';
+    el('adminLoginBox').style.display = 'none';
+    publishCmd('CONFIG_GET');
+  } else if (text === 'ADMIN_FAIL') {
+    alert('Yönetici şifresi yanlış');
+  } else if (text === 'CONFIG_SAVED') {
+    alert('Ayarlar kaydedildi');
+    el('cfgWifiPass').value = '';
+    el('cfgNewAdminPass').value = '';
+  } else if (text === 'REBOOTING') {
+    alert('Pico yeniden başlatılıyor');
+  }
+}
 
-      client = mqtt.connect(brokerUrl, {
-        clientId,
-        username,
-        password,
-        keepalive: 60,
-        reconnectPeriod: 3000,
-        clean: true,
-        connectTimeout: 10000
-      });
+function updateSpeedLabel() {
+  el('speedLabel').textContent = '%' + el('speedRange').value;
+}
 
-      client.on('connect', () => {
-        setMqttState(true);
-        addConsole('MQTT bağlandı', 'status');
-        client.subscribe(STATUS_TOPIC);
-        client.subscribe(LOG_TOPIC);
-        client.subscribe(HISTORY_TOPIC);
-        client.subscribe(SCHEDULE_TOPIC);
-        publish(CMD_TOPIC, 'STATUS');
-        publish(CMD_TOPIC, 'HISTORY');
-        publish(CMD_TOPIC, 'SCHEDULE_LIST');
-      });
+function sendWater(seconds) {
+  const speed = Number(el('speedRange').value || 100);
+  publishCmd(`WATER:${seconds}:${speed}`);
+}
 
-      client.on('reconnect', () => addConsole('MQTT yeniden bağlanıyor...', 'status'));
+function sendCustomWater() {
+  const max = Number(currentConfig.custom_max_seconds || 60);
+  let sec = Number(el('customSeconds').value || 1);
+  if (sec < 1) sec = 1;
+  if (sec > max) sec = max;
+  el('customSeconds').value = sec;
+  sendWater(sec);
+}
 
-      client.on('close', () => {
-        setMqttState(false);
-        addConsole('MQTT bağlantısı kapandı', 'error');
-      });
+function sendOff() { publishCmd('OFF'); }
+function requestStatus() { publishCmd('STATUS'); }
+function requestHistory() { publishCmd('HISTORY'); }
+function requestSchedules() { publishCmd('SCHEDULE_LIST'); }
+function requestConfig() { publishCmd('CONFIG_GET'); }
+function requestAll() { requestStatus(); requestHistory(); requestSchedules(); requestConfig(); }
+function clearHistory() { if (confirm('Sulama geçmişi silinsin mi?')) publishCmd('CLEAR_HISTORY'); }
+function clearSchedules() { if (confirm('Tüm planlar silinsin mi?')) publishCmd('SCHEDULE_CLEAR'); }
+function clearConsole() { el('console').innerHTML = ''; }
 
-      client.on('error', (err) => {
-        addConsole('MQTT hata: ' + err.message, 'error');
-      });
+function addSchedule() {
+  const d = el('schDate').value;
+  const t = el('schTime').value;
+  if (!d || !t) { alert('Tarih ve saat seç'); return; }
+  const dt = new Date(`${d}T${t}:00`);
+  const epoch = Math.floor(dt.getTime() / 1000);
+  const payload = {
+    epoch,
+    duration: Number(el('schDuration').value || 3),
+    speed: Number(el('schSpeed').value || 100),
+    repeat: Number(el('schRepeat').value || 1)
+  };
+  publishCmd('SCHEDULE_ADD:' + JSON.stringify(payload));
+}
 
-      client.on('message', (topic, payload) => {
-        const msg = payload.toString();
-        if (topic === STATUS_TOPIC) handleStatus(msg);
-        else if (topic === HISTORY_TOPIC) handleHistory(msg);
-        else if (topic === SCHEDULE_TOPIC) handleSchedules(msg);
-        else if (topic === LOG_TOPIC) {
-          markPicoOnline();
-          addConsole('[PICO] ' + msg, msg.toLowerCase().includes('hata') ? 'error' : 'line');
-        }
-      });
-    }
+function deleteSchedule(id) {
+  if (confirm('Bu plan silinsin mi?')) publishCmd('SCHEDULE_DELETE:' + id);
+}
 
-    function disconnectMqtt() {
-      if (client) client.end(true);
-      setMqttState(false);
-      addConsole('MQTT bağlantısı elle kesildi', 'status');
-    }
+function renderHistory(items) {
+  const body = el('historyBody');
+  if (!Array.isArray(items) || items.length === 0) {
+    body.innerHTML = '<tr><td colspan="4" class="muted">Kayıt yok.</td></tr>';
+    return;
+  }
+  body.innerHTML = items.slice().reverse().map(x => `
+    <tr>
+      <td>${escapeHtml(x.time || '')}</td>
+      <td>${escapeHtml(x.duration || '')} sn</td>
+      <td>%${escapeHtml(x.speed || '')}</td>
+      <td>${escapeHtml(x.status || '')}</td>
+    </tr>
+  `).join('');
+}
 
-    function publish(topic, message) {
-      if (!client || !connected) {
-        addConsole('Komut gönderilemedi: MQTT bağlı değil', 'error');
-        return;
-      }
-      client.publish(topic, message, { qos: 0, retain: false });
-    }
+function renderSchedules(items) {
+  const body = el('scheduleBody');
+  if (!Array.isArray(items) || items.length === 0) {
+    body.innerHTML = '<tr><td colspan="5" class="muted">Plan yok.</td></tr>';
+    return;
+  }
+  body.innerHTML = items.map(x => `
+    <tr>
+      <td>${escapeHtml(x.time || '')}</td>
+      <td>${escapeHtml(x.duration || '')} sn</td>
+      <td>%${escapeHtml(x.speed || '')}</td>
+      <td>${escapeHtml(x.repeat_left || '')}/${escapeHtml(x.repeat_total || '')}</td>
+      <td><button class="red" onclick="deleteSchedule('${escapeHtml(x.id)}')">Sil</button></td>
+    </tr>
+  `).join('');
+}
 
-    function water(seconds) {
-      let spd = parseInt(speed.value, 10);
-      seconds = Math.max(1, Math.min(60, parseInt(seconds, 10)));
-      spd = Math.max(30, Math.min(100, spd));
-      const cmd = 'WATER:' + seconds + ':' + spd;
-      addConsole('Komut gönderildi: ' + cmd, 'command');
-      publish(CMD_TOPIC, cmd);
-    }
+function adminLogin() {
+  adminPassword = el('adminPassword').value;
+  if (!adminPassword) { alert('Yönetici şifresi gir'); return; }
+  publishCmd('ADMIN_CHECK:' + adminPassword);
+}
 
-    function waterCustom() {
-      water(el('customSeconds').value);
-    }
+function saveAdminConfig() {
+  if (!adminPassword) { alert('Önce yönetici girişi yap'); return; }
+  const payload = {
+    admin_password: adminPassword,
+    quick_buttons: [
+      Number(el('cfgBtn1').value || 3),
+      Number(el('cfgBtn2').value || 5),
+      Number(el('cfgBtn3').value || 10),
+      Number(el('cfgBtn4').value || 20)
+    ],
+    custom_max_seconds: Number(el('cfgCustomMax').value || 60),
+    min_speed_percent: Number(el('cfgMinSpeed').value || 30),
+    pwm_freq: Number(el('cfgPwmFreq').value || 2000),
+    start_boost_ms: Number(el('cfgBoostMs').value || 350),
+    start_boost_percent: Number(el('cfgBoostPercent').value || 100),
+    show_console: el('cfgShowConsole').checked,
+    show_schedule: el('cfgShowSchedule').checked,
+    show_history: el('cfgShowHistory').checked,
+    show_mqtt_details: el('cfgShowMqtt').checked,
+    wifi_ssid: el('cfgWifiSsid').value.trim()
+  };
 
-    function sendOff() {
-      addConsole('Komut gönderildi: OFF', 'command');
-      el('pumpState').textContent = 'Durduruluyor...';
-      publish(CMD_TOPIC, 'OFF');
-    }
+  const wifiPass = el('cfgWifiPass').value;
+  if (wifiPass !== '') payload.wifi_password = wifiPass;
 
-    function sendStatus() {
-      addConsole('Komut gönderildi: STATUS', 'command');
-      publish(CMD_TOPIC, 'STATUS');
-    }
+  const newAdmin = el('cfgNewAdminPass').value;
+  if (newAdmin !== '') payload.new_admin_password = newAdmin;
 
-    function sendHistory() {
-      addConsole('Komut gönderildi: HISTORY', 'command');
-      publish(CMD_TOPIC, 'HISTORY');
-    }
+  publishCmd('CONFIG_SET:' + JSON.stringify(payload));
+  if (newAdmin !== '') adminPassword = newAdmin;
+}
 
+function rebootPico() {
+  if (!adminPassword) { alert('Önce yönetici girişi yap'); return; }
+  if (confirm('Pico yeniden başlatılsın mı?')) publishCmd('REBOOT:' + adminPassword);
+}
 
-    function addSchedule() {
-      const date = el('scheduleDate').value;
-      const timeValue = el('scheduleTime').value;
-      const duration = Math.max(1, Math.min(60, parseInt(el('scheduleDuration').value, 10) || 5));
-      const scheduleSpeed = Math.max(30, Math.min(100, parseInt(el('scheduleSpeed').value, 10) || 100));
-      const repeat = Math.max(1, Math.min(365, parseInt(el('scheduleRepeat').value, 10) || 1));
+function setupDefaults() {
+  renderQuickButtons();
+  updateSpeedLabel();
+  const today = new Date();
+  el('schDate').value = today.toISOString().slice(0,10);
+  el('schTime').value = '09:00';
+  applyVisibility();
 
-      if (!date || !timeValue) {
-        addConsole('Plan eklenemedi: tarih ve saat seçmelisin', 'error');
-        return;
-      }
+  el('toggleMqttAdvancedBtn').onclick = () => {
+    el('mqttAdvanced').classList.toggle('hiddenDetails');
+  };
+}
 
-      const dt = new Date(date + 'T' + timeValue + ':00');
-      const epoch = Math.floor(dt.getTime() / 1000);
-
-      if (!Number.isFinite(epoch) || epoch <= Math.floor(Date.now() / 1000)) {
-        addConsole('Plan eklenemedi: gelecek bir tarih/saat seçmelisin', 'error');
-        return;
-      }
-
-      const payload = JSON.stringify({
-        epoch: epoch,
-        duration: duration,
-        speed: scheduleSpeed,
-        repeat: repeat
-      });
-
-      const cmd = 'SCHEDULE_ADD:' + payload;
-      addConsole('Plan ekleme komutu gönderildi: ' + date + ' ' + timeValue + ' / ' + duration + ' sn / ' + scheduleSpeed + '% / ' + repeat + ' gün', 'command');
-      publish(CMD_TOPIC, cmd);
-    }
-
-    function refreshSchedules() {
-      addConsole('Komut gönderildi: SCHEDULE_LIST', 'command');
-      publish(CMD_TOPIC, 'SCHEDULE_LIST');
-    }
-
-    function deleteSchedule(id) {
-      if (!id) return;
-      addConsole('Plan silme komutu gönderildi: ' + id, 'command');
-      publish(CMD_TOPIC, 'SCHEDULE_DELETE:' + id);
-    }
-
-    function clearSchedules() {
-      if (!confirm('Tüm planlı sulamalar silinsin mi?')) return;
-      addConsole('Komut gönderildi: SCHEDULE_CLEAR', 'command');
-      publish(CMD_TOPIC, 'SCHEDULE_CLEAR');
-    }
-
-    function setDefaultScheduleTime() {
-      const d = new Date(Date.now() + 5 * 60 * 1000);
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      const hh = String(d.getHours()).padStart(2, '0');
-      const mi = String(d.getMinutes()).padStart(2, '0');
-      el('scheduleDate').value = yyyy + '-' + mm + '-' + dd;
-      el('scheduleTime').value = hh + ':' + mi;
-    }
-
-    el('connectBtn').addEventListener('click', connectMqtt);
-    el('disconnectBtn').addEventListener('click', disconnectMqtt);
-
-    renderHistory([]);
-    renderSchedules([]);
-    setDefaultScheduleTime();
-    addConsole('Özel broker için şifreni girip MQTT’ye bağlan butonuna bas. Planlı sulama kayıtları Pico içinde saklanır.', 'status');
-  </script>
+setupDefaults();
+</script>
 </body>
 </html>
