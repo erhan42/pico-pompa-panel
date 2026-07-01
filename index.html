@@ -376,6 +376,27 @@
     </main>
 
     <aside>
+      <section class="card" id="consoleSection">
+        <h2>Canlı Pico Konsolu</h2>
+        <div class="console" id="console"></div>
+        <div class="space"></div>
+        <button class="ghost full" onclick="clearConsole()">Konsolu temizle</button>
+      </section>
+
+      <section class="card" id="historySection">
+        <h2>Son 10 Sulama</h2>
+        <div class="footerActions">
+          <button class="ghost" onclick="requestHistory()">Geçmişi yenile</button>
+          <button class="red" onclick="clearHistory()">Geçmişi temizle</button>
+        </div>
+        <div class="space"></div>
+        <div class="tableWrap">
+          <table>
+            <thead><tr><th>Tarih / Saat</th><th>Süre</th><th>Hız</th><th>Durum</th></tr></thead>
+            <tbody id="historyBody"><tr><td colspan="4" class="muted">Kayıt yok.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
       <section class="card" id="adminCard">
         <h2>Yönetici Paneli</h2>
         <div id="adminLoginBox">
@@ -434,27 +455,6 @@
         </div>
       </section>
 
-      <section class="card" id="consoleSection">
-        <h2>Canlı Pico Konsolu</h2>
-        <div class="console" id="console"></div>
-        <div class="space"></div>
-        <button class="ghost full" onclick="clearConsole()">Konsolu temizle</button>
-      </section>
-
-      <section class="card" id="historySection">
-        <h2>Son 10 Sulama</h2>
-        <div class="footerActions">
-          <button class="ghost" onclick="requestHistory()">Geçmişi yenile</button>
-          <button class="red" onclick="clearHistory()">Geçmişi temizle</button>
-        </div>
-        <div class="space"></div>
-        <div class="tableWrap">
-          <table>
-            <thead><tr><th>Tarih / Saat</th><th>Süre</th><th>Hız</th><th>Durum</th></tr></thead>
-            <tbody id="historyBody"><tr><td colspan="4" class="muted">Kayıt yok.</td></tr></tbody>
-          </table>
-        </div>
-      </section>
     </aside>
   </div>
 </div>
@@ -738,6 +738,15 @@ function addSchedule() {
   const t = el('schTime').value;
   if (!d || !t) { alert('Tarih ve saat seç'); return; }
   const dt = new Date(`${d}T${t}:00`);
+  if (Number.isNaN(dt.getTime())) {
+    alert('Geçerli bir tarih ve saat seç');
+    return;
+  }
+  const now = new Date();
+  if (dt.getTime() <= now.getTime()) {
+    alert('Geçmiş tarih/saat seçilemez. Lütfen ileri bir tarih ve saat seç.');
+    return;
+  }
   const epoch = Math.floor(dt.getTime() / 1000);
   const payload = {
     epoch,
@@ -832,7 +841,9 @@ function setupDefaults() {
   renderQuickButtons();
   updateSpeedLabel();
   const today = new Date();
-  el('schDate').value = today.toISOString().slice(0,10);
+  const todayText = today.toISOString().slice(0,10);
+  el('schDate').min = todayText;
+  el('schDate').value = todayText;
   el('schTime').value = '09:00';
   applyVisibility();
 
