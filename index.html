@@ -837,14 +837,31 @@ function rebootPico() {
   if (confirm('Pico yeniden başlatılsın mı?')) publishCmd('REBOOT:' + adminPassword);
 }
 
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function localDateValue(d) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function localTimeValue(d) {
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+function setScheduleDefaultToFiveMinutesLater() {
+  const now = new Date();
+  const defaultDateTime = new Date(now.getTime() + 5 * 60 * 1000);
+
+  el('schDate').min = localDateValue(now);
+  el('schDate').value = localDateValue(defaultDateTime);
+  el('schTime').value = localTimeValue(defaultDateTime);
+}
+
 function setupDefaults() {
   renderQuickButtons();
   updateSpeedLabel();
-  const today = new Date();
-  const todayText = today.toISOString().slice(0,10);
-  el('schDate').min = todayText;
-  el('schDate').value = todayText;
-  el('schTime').value = '09:00';
+  setScheduleDefaultToFiveMinutesLater();
   applyVisibility();
 
   el('toggleMqttAdvancedBtn').onclick = () => {
