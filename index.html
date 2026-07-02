@@ -262,6 +262,63 @@
 
     .mqttAdvanced.hiddenDetails { display: none; }
 
+
+    .powerGrid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .powerBox {
+      background: rgba(15,23,42,.75);
+      border: 1px solid rgba(148,163,184,.16);
+      border-radius: 14px;
+      padding: 10px;
+    }
+
+    .powerBox .label {
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+
+    .powerBox .value {
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+
+    #powerSection.powerAlert {
+      border-color: rgba(239,68,68,.95);
+      box-shadow: 0 0 0 2px rgba(239,68,68,.25), 0 16px 40px rgba(239,68,68,.20);
+      background: linear-gradient(180deg, rgba(127,29,29,.96), rgba(69,10,10,.96));
+      animation: powerPulse 1.25s ease-in-out infinite;
+    }
+
+    #powerSection.powerAlert h2::after {
+      content: "Yeni";
+      display: inline-block;
+      margin-left: 8px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--red);
+      color: #fff;
+      font-size: 12px;
+      vertical-align: middle;
+    }
+
+    #powerAckBtn { display: none; }
+    #powerAckBtn.visible { display: inline-flex; align-items: center; justify-content: center; }
+
+    @keyframes powerPulse {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.22); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #powerSection.powerAlert { animation: none; }
+    }
+
     .footerActions {
       display: flex;
       gap: 10px;
@@ -271,7 +328,7 @@
     @media (max-width: 860px) {
       body { padding: 10px; }
       .grid { grid-template-columns: 1fr; }
-      .row, .row4 { grid-template-columns: 1fr; }
+      .row, .row4, .powerGrid { grid-template-columns: 1fr; }
       .quickButtons { grid-template-columns: repeat(2, minmax(0,1fr)); }
       .pillbar { justify-content: flex-start; width: 100%; }
       .card { padding: 14px; border-radius: 16px; }
@@ -344,6 +401,23 @@
           <button class="red" onclick="sendOff()">Acil durdur</button>
           <button class="ghost" onclick="requestStatus()">Durum iste</button>
           <button class="ghost" onclick="requestAll()">Verileri yenile</button>
+        </div>
+      </section>
+
+
+      <section class="card" id="powerSection">
+        <h2>Son Elektrik Kesintisi</h2>
+        <div class="powerGrid">
+          <div class="powerBox"><div class="label">Durum</div><div class="value" id="powerStatus">Bilgi bekleniyor</div></div>
+          <div class="powerBox"><div class="label">Tahmini kesinti</div><div class="value" id="powerDuration">-</div></div>
+          <div class="powerBox"><div class="label">Son canlı kayıt</div><div class="value" id="powerLastAlive">-</div></div>
+          <div class="powerBox"><div class="label">Elektrik geri geldi / son açılış</div><div class="value" id="powerBoot">-</div></div>
+        </div>
+        <div class="space"></div>
+        <p class="muted" id="powerNote">Pico son canlı zamanı 15 dakikada bir kaydeder. Kesinti başlangıcı yaklaşık hesaplanır.</p>
+        <div class="footerActions">
+          <button class="ghost" onclick="requestPower()">Güç bilgisini yenile</button>
+          <button class="yellow" id="powerAckBtn" onclick="ackPowerOutage()">Kesintiyi gördüm, normale al</button>
         </div>
       </section>
 
@@ -436,6 +510,7 @@
           <label><input id="cfgShowConsole" type="checkbox"> Canlı Pico Konsolu görünsün</label>
           <label><input id="cfgShowSchedule" type="checkbox"> Planlı / Otomatik Sulama görünsün</label>
           <label><input id="cfgShowHistory" type="checkbox"> Son 10 Sulama görünsün</label>
+          <label><input id="cfgShowPower" type="checkbox"> Son Elektrik Kesintisi görünsün</label>
           <label><input id="cfgShowMqtt" type="checkbox"> MQTT Host / Port / Username görünsün</label>
 
           <div class="space"></div>
@@ -467,9 +542,23 @@ const HISTORY_TOPIC = 'pico-bitki-161/pompa/history';
 const SCHEDULE_TOPIC = 'pico-bitki-161/pompa/schedules';
 const CONFIG_TOPIC = 'pico-bitki-161/pompa/config';
 const ADMIN_TOPIC = 'pico-bitki-161/pompa/admin';
+const POWER_TOPIC = 'pico-bitki-161/pompa/power';
 
 let client = null;
 let adminPassword = '';
+const SHOW_POWER_STORAGE_KEY = 'pico_pompa_show_power_section';
+
+function loadStoredShowPower() {
+  const v = localStorage.getItem(SHOW_POWER_STORAGE_KEY);
+  if (v === '0') return false;
+  if (v === '1') return true;
+  return true;
+}
+
+function saveStoredShowPower(value) {
+  localStorage.setItem(SHOW_POWER_STORAGE_KEY, value ? '1' : '0');
+}
+
 let currentConfig = {
   quick_buttons: [3, 5, 10, 20],
   custom_max_seconds: 60,
@@ -481,6 +570,7 @@ let currentConfig = {
   show_console: true,
   show_schedule: true,
   show_history: true,
+  show_power: loadStoredShowPower(),
   show_mqtt_details: false,
   wifi_ssid: '',
   wifi_password_set: false
@@ -517,7 +607,16 @@ function setDot(dotId, state) {
 }
 
 function applyConfig(cfg) {
-  currentConfig = Object.assign({}, currentConfig, cfg || {});
+  cfg = cfg || {};
+
+  // Eski Pico kodu show_power alanini gondermezse, web panelindeki yerel tercih korunur.
+  // Bu sayede "Son Elektrik Kesintisi görünsün" kapatılınca tekrar kendiliğinden açılmaz.
+  if (!Object.prototype.hasOwnProperty.call(cfg, 'show_power')) {
+    cfg.show_power = loadStoredShowPower();
+  }
+
+  currentConfig = Object.assign({}, currentConfig, cfg);
+  saveStoredShowPower(!!currentConfig.show_power);
 
   const minSpeed = Number(currentConfig.min_speed_percent || 30);
   const maxSpeed = Number(currentConfig.max_speed_percent || 100);
@@ -543,6 +642,7 @@ function applyVisibility() {
   el('consoleSection').classList.toggle('sectionHidden', !currentConfig.show_console);
   el('scheduleSection').classList.toggle('sectionHidden', !currentConfig.show_schedule);
   el('historySection').classList.toggle('sectionHidden', !currentConfig.show_history);
+  el('powerSection').classList.toggle('sectionHidden', !currentConfig.show_power);
   el('mqttAdvanced').classList.toggle('hiddenDetails', !currentConfig.show_mqtt_details);
 }
 
@@ -573,6 +673,7 @@ function fillAdminForm() {
   el('cfgShowConsole').checked = !!currentConfig.show_console;
   el('cfgShowSchedule').checked = !!currentConfig.show_schedule;
   el('cfgShowHistory').checked = !!currentConfig.show_history;
+  el('cfgShowPower').checked = !!currentConfig.show_power;
   el('cfgShowMqtt').checked = !!currentConfig.show_mqtt_details;
   el('cfgWifiSsid').value = currentConfig.wifi_ssid || '';
 }
@@ -604,7 +705,7 @@ function connectMqtt() {
     setDot('mqttDot', 'ok');
     el('mqttState').textContent = 'MQTT bağlı';
     addConsole('WEB', 'MQTT baglandi', 'web');
-    [STATUS_TOPIC, LOG_TOPIC, HISTORY_TOPIC, SCHEDULE_TOPIC, CONFIG_TOPIC, ADMIN_TOPIC].forEach(t => client.subscribe(t));
+    [STATUS_TOPIC, LOG_TOPIC, HISTORY_TOPIC, SCHEDULE_TOPIC, CONFIG_TOPIC, ADMIN_TOPIC, POWER_TOPIC].forEach(t => client.subscribe(t));
     requestAll();
   });
 
@@ -642,6 +743,7 @@ function handleMessage(topic, payload) {
   else if (topic === SCHEDULE_TOPIC) handleSchedules(text);
   else if (topic === CONFIG_TOPIC) handleConfig(text);
   else if (topic === ADMIN_TOPIC) handleAdmin(text);
+  else if (topic === POWER_TOPIC) handlePower(text);
 }
 
 function handleStatus(text) {
@@ -700,8 +802,46 @@ function handleAdmin(text) {
     alert('Ayarlar kaydedildi');
     el('cfgWifiPass').value = '';
     el('cfgNewAdminPass').value = '';
+    setTimeout(requestConfig, 400);
   } else if (text === 'REBOOTING') {
     alert('Pico yeniden başlatılıyor');
+  }
+}
+
+
+function handlePower(text) {
+  addConsole('POWER', 'Guc bilgisi alindi', 'status');
+  try {
+    const data = JSON.parse(text);
+    renderPower(data);
+  } catch (e) {
+    addConsole('POWER', 'Guc bilgisi JSON okunamadi', 'error');
+  }
+}
+
+function renderPower(data) {
+  const outage = !!data.outage_detected;
+  const acknowledged = !!data.acknowledged;
+  const needsAck = outage && !acknowledged;
+
+  el('powerSection').classList.toggle('powerAlert', needsAck);
+  el('powerAckBtn').classList.toggle('visible', needsAck);
+
+  if (needsAck) {
+    el('powerStatus').textContent = 'Yeni kesinti algılandı - onay bekliyor';
+  } else if (outage) {
+    el('powerStatus').textContent = 'Kesinti görüldü / normal';
+  } else {
+    el('powerStatus').textContent = 'Kesinti algılanmadı / ilk açılış';
+  }
+
+  el('powerDuration').textContent = data.estimated_outage_text || '-';
+  el('powerLastAlive').textContent = data.last_alive || '-';
+  el('powerBoot').textContent = data.boot_time || '-';
+  el('powerNote').textContent = data.note || 'Pico son canlı zamanı 15 dakikada bir kaydeder. Kesinti başlangıcı yaklaşık hesaplanır.';
+
+  if (needsAck) {
+    addConsole('POWER', 'Yeni elektrik kesintisi algilandi, onay bekliyor', 'error');
   }
 }
 
@@ -728,7 +868,9 @@ function requestStatus() { publishCmd('STATUS'); }
 function requestHistory() { publishCmd('HISTORY'); }
 function requestSchedules() { publishCmd('SCHEDULE_LIST'); }
 function requestConfig() { publishCmd('CONFIG_GET'); }
-function requestAll() { requestStatus(); requestHistory(); requestSchedules(); requestConfig(); }
+function requestPower() { publishCmd('POWER_GET'); }
+function ackPowerOutage() { publishCmd('POWER_ACK'); }
+function requestAll() { requestStatus(); requestHistory(); requestSchedules(); requestConfig(); requestPower(); }
 function clearHistory() { if (confirm('Sulama geçmişi silinsin mi?')) publishCmd('CLEAR_HISTORY'); }
 function clearSchedules() { if (confirm('Tüm planlar silinsin mi?')) publishCmd('SCHEDULE_CLEAR'); }
 function clearConsole() { el('console').innerHTML = ''; }
@@ -818,9 +960,16 @@ function saveAdminConfig() {
     show_console: el('cfgShowConsole').checked,
     show_schedule: el('cfgShowSchedule').checked,
     show_history: el('cfgShowHistory').checked,
+    show_power: el('cfgShowPower').checked,
     show_mqtt_details: el('cfgShowMqtt').checked,
     wifi_ssid: el('cfgWifiSsid').value.trim()
   };
+
+  // Ayarı hemen ekrana uygula ve tarayıcıya kaydet. Pico'dan cevap geç gelse bile kutucuk geri açılmaz.
+  currentConfig = Object.assign({}, currentConfig, payload);
+  saveStoredShowPower(!!payload.show_power);
+  applyVisibility();
+  fillAdminForm();
 
   const wifiPass = el('cfgWifiPass').value;
   if (wifiPass !== '') payload.wifi_password = wifiPass;
